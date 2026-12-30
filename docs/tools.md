@@ -32,6 +32,19 @@ For `market_data_get_financials`, `from_time` and `to_time` are inclusive calend
 
 Start with `{"symbol":"BTC","country_code":"US"}`. Confirm the ticker and use `{"etf_ticker":"IBIT"}` for the individual fund. Match dates across both histories. Compare `net_inflow` against `total_net_inflow` in USD for the same session. IBIT is already part of the aggregate. Sum each reported day once and never sum cumulative values. Missing or pending flows stay null. A reported zero is a valid observation. Dates use YYYY-MM-DD.
 
+## SoSoValue indices
+
+| Tool | Required arguments | API |
+| --- | --- | --- |
+| `list_indices` | None | [Index tickers](https://sosovalue.com/developer/docs/reference/index-list) |
+| `get_index_constituents` | `index_ticker` | [Constituents and weights](https://sosovalue.com/developer/docs/reference/index-constituents) |
+| `get_index_market_snapshot` | `index_ticker` | [Market snapshot](https://sosovalue.com/developer/docs/reference/index-market-snapshot) |
+| `get_index_klines` | `index_ticker`, `interval` | [Daily bars](https://sosovalue.com/developer/docs/reference/index-klines) |
+
+1. Call `list_indices` with `{}` and choose a ticker from the returned strings. This directory covers the indices available through the public v1 API.
+2. Pass `{"index_ticker":"ssiMAG7"}` to the constituents and snapshot tools. Weights and returns are decimal fractions. A weight of `"0.25"` means 25%, and a `change_pct_24h` of `"-0.0016"` means −0.16%. The snapshot includes `roi_7d`, `roi_1m`, `roi_3m`, `roi_1y` and `ytd` when available.
+3. For seven daily bars, call `get_index_klines` with `{"index_ticker":"ssiMAG7","interval":"1d","limit":7}`. Optional `start_time` and `end_time` are inclusive Unix milliseconds. The tool caps `limit` at 500. Your plan may further restrict the history. Each bar contains a timestamp and open, high, low and close prices. Index bars have no volume field.
+
 ## Crypto
 
 | Tool | Required arguments | API |
@@ -54,4 +67,4 @@ Search with `{"keyword":"Bitcoin","language":"en","page_size":5}`. All news tool
 
 ## Interpreting results
 
-The nine v1 tools use the response's data field and select documented fields. At the MCP protocol level, list results appear under `structuredContent.result`. News uses `structuredContent.list`. Known financial amounts are represented as strings to preserve precision. Use decimal arithmetic. Check each field's units before calculating returns. Never substitute zero for a missing observation.
+The thirteen v1 tools use the response's data field and select documented fields. At the MCP protocol level, list results appear under `structuredContent.result`. News uses `structuredContent.list`. Known financial amounts are represented as strings to preserve precision. Use decimal arithmetic. Check each field's units before calculating returns. Never substitute zero for a missing observation.

@@ -27,6 +27,14 @@ CASES = {
         {"symbol": "BTC", "country_code": "US"}, "/v1/etfs/summary-history"
     ),
     "etf_get_etf_history": ({"etf_ticker": "IBIT"}, "/v1/etfs/IBIT/history"),
+    "list_indices": ({}, "/v1/indices"),
+    "get_index_constituents": ({"index_ticker": "ssiMAG7"}, "/v1/indices/ssiMAG7/constituents"),
+    "get_index_market_snapshot": (
+        {"index_ticker": "ssiMAG7"}, "/v1/indices/ssiMAG7/market-snapshot"
+    ),
+    "get_index_klines": (
+        {"index_ticker": "ssiMAG7", "interval": "1d"}, "/v1/indices/ssiMAG7/klines"
+    ),
     "news_get_news_feed": ({}, "/v1/news"),
     "news_get_hot_news": ({}, "/v1/news/hot"),
     "news_search_news": ({"keyword": "BTC"}, "/v1/news/search"),
@@ -37,6 +45,7 @@ CASES = {
     ("earnings", {"data": {"count": 0, "earnings": []}}, False),
     ("earnings", {"data": {"earnings": [{"eps_actual": "0"}]}}, True),
     ("etf", {"result": [{"net_inflow": None}]}, True),
+    ("indices", {"result": [{"timestamp": 0, "close": "101"}]}, True),
     ("crypto", {"result": []}, False),
     ("news", {"list": [], "total": 5}, False),
 ])
@@ -70,7 +79,7 @@ async def test_catalog_and_paths(monkeypatch):
     api = MarketAPI(transport=httpx.MockTransport(reply))
     async with Client(create_server(api=api)) as client:
         tools = await client.list_tools()
-        assert len(tools) == len(CASES) == 15
+        assert len(tools) == len(CASES) == 19
         assert {t.name for t in tools} == CASES.keys()
         assert await client.list_resources() == []
         assert await client.list_prompts() == []
@@ -91,6 +100,6 @@ async def test_no_key_needed_for_discovery(monkeypatch):
     monkeypatch.delenv("SOSOVALUE_API_KEY", raising=False)
     api = MarketAPI(transport=httpx.MockTransport(lambda req: pytest.fail("unexpected request")))
     async with Client(create_server(api=api)) as client:
-        assert len(await client.list_tools()) == 15
+        assert len(await client.list_tools()) == 19
         with pytest.raises(ToolError, match="SOSOVALUE_API_KEY"):
             await client.call_tool("market_data_get_quote", {"ref": "42"})

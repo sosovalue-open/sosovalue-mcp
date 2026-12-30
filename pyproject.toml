@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "sosovalue-mcp-readonly"
 version = "0.1.0rc1"
-description = "A local, read-only MCP server for US stocks, earnings, ETF flows, crypto and market news."
+description = "A local, read-only MCP server for US stocks, earnings, ETF flows, SoSoValue indices, crypto and market news."
 readme = "README.md"
 requires-python = ">=3.11"
 # Keep the proposed license out of distribution metadata until it is approved.

@@ -2,7 +2,7 @@
 
 from fastmcp import FastMCP
 
-from . import feeds, market
+from . import feeds, indices, market
 from .client import MarketAPI
 
 INSTRUCTIONS = (
@@ -29,6 +29,7 @@ def create_server(api: MarketAPI | None = None) -> FastMCP:
     client = api if api is not None else MarketAPI()
     market.register(server, client)
     feeds.register(server, client)
+    indices.register(server, client)
     return server
 
 

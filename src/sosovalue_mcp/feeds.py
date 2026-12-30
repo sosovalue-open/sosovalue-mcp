@@ -2,31 +2,25 @@
 
 import re
 from datetime import date
-from typing import Annotated, Literal, TypeVar
+from typing import Annotated, Literal
 
 from fastmcp import FastMCP
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import Field
 
 from .client import READ_ONLY, MarketAPI, segment
+from .v1 import (
+    OHLC, Interval, Limit, PublicRow, Timestamp, kline_params, parse_row, parse_rows, time_range,
+)
 
-Interval = Literal["1d"]
 Language = Literal["en", "zh", "tc", "ja", "vi", "es", "pt", "ru", "tr", "fr"]
 Page = Annotated[int, Field(ge=1)]
 PageSize = Annotated[int, Field(ge=1, le=100)]
 SearchSize = Annotated[int, Field(ge=1, le=50)]
-Timestamp = Annotated[int, Field(ge=0, description="Unix time in milliseconds")]
-Limit = Annotated[int, Field(ge=1)]
 _ASSETS = {
     "US": {"BTC", "ETH", "SOL", "LTC", "HBAR", "XRP", "DOGE", "LINK", "AVAX", "DOT"},
     "HK": {"BTC", "ETH", "SOL"},
 }
 _HIGHLIGHT = re.compile(r"</?span\b[^>]*>", re.IGNORECASE)
-
-
-class PublicRow(BaseModel):
-    """Keep the declared fields and preserve numeric text supplied by the API."""
-
-    model_config = ConfigDict(extra="ignore", coerce_numbers_to_str=True, hide_input_in_errors=True)
 
 
 class Currency(PublicRow):
@@ -56,12 +50,7 @@ class Snapshot(PublicRow):
     marketcap_rank: int | None = None
 
 
-class Bar(PublicRow):
-    timestamp: int | None = None
-    open: str | None = None
-    high: str | None = None
-    low: str | None = None
-    close: str | None = None
+class Bar(OHLC):
     volume: str | None = None
 
 
@@ -108,24 +97,6 @@ class NewsPage(PublicRow):
     total: int | None = None
 
 
-Row = TypeVar("Row", bound=PublicRow)
-
-
-def _row(model: type[Row], raw: object) -> Row:
-    try:
-        return model.model_validate(raw)
-    except ValidationError:
-        raise ValueError("The API returned an unexpected record format.") from None
-
-
-def _rows(model: type[Row], raw: object) -> list[Row]:
-    if raw is None:
-        return []
-    if not isinstance(raw, list):
-        raise ValueError("Expected a list of records from the API.")
-    return [_row(model, record) for record in raw]
-
-
 def _currency_id(value: str) -> str:
     value = value.strip()
     if not re.fullmatch(r"[0-9]+", value):
@@ -140,12 +111,6 @@ def _market(symbol: str, country: str) -> dict[str, str]:
     if symbol not in _ASSETS[country]:
         raise ValueError("Choose a supported ETF asset from " + ", ".join(sorted(_ASSETS[country])))
     return {"symbol": symbol, "country_code": country}
-
-
-def _times(start: int | None, end: int | None) -> dict[str, int | None]:
-    if start is not None and end is not None and start > end:
-        raise ValueError("start_time must be on or before end_time.")
-    return {"start_time": start, "end_time": end}
 
 
 def _history(
@@ -170,7 +135,7 @@ def _history(
 def _news(raw: object, page: int, size: int) -> NewsPage:
     if raw is None:
         return NewsPage(list=[], total=0, page=page, page_size=size)
-    result = _row(NewsPage, raw)
+    result = parse_row(NewsPage, raw)
     articles: list[Article] = []
     seen: set[str] = set()
     for article in result.list:
@@ -203,7 +168,7 @@ def register(server: FastMCP, api: MarketAPI) -> None:
         needle = query.strip().casefold()
         if not needle:
             raise ValueError("Enter a currency name or symbol.")
-        currencies = _rows(Currency, await api.get("/v1/currencies"))
+        currencies = parse_rows(Currency, await api.get("/v1/currencies"))
         return [
             row for row in currencies
             if needle in ((row.symbol or "").casefold(), (row.name or "").casefold())
@@ -220,7 +185,7 @@ def register(server: FastMCP, api: MarketAPI) -> None:
     async def get_market_snapshot(currency_id: str) -> Snapshot:
         key = segment(_currency_id(currency_id))
         raw = await api.get(f"/v1/currencies/{key}/market-snapshot")
-        return Snapshot() if raw is None else _row(Snapshot, raw)
+        return Snapshot() if raw is None else parse_row(Snapshot, raw)
 
     @server.tool(
         name="currency_get_klines",
@@ -241,13 +206,9 @@ def register(server: FastMCP, api: MarketAPI) -> None:
         key = segment(_currency_id(currency_id))
         raw = await api.get(
             f"/v1/currencies/{key}/klines",
-            params={
-                "interval": interval,
-                **_times(start_time, end_time),
-                "limit": min(limit, 500) if limit is not None else None,
-            },
+            params=kline_params(interval, start_time, end_time, limit),
         )
-        return _rows(Bar, raw)
+        return parse_rows(Bar, raw)
 
     @server.tool(
         name="etf_list_etfs",
@@ -258,7 +219,7 @@ def register(server: FastMCP, api: MarketAPI) -> None:
         annotations=READ_ONLY,
     )
     async def list_etfs(symbol: str, country_code: str) -> list[Fund]:
-        return _rows(Fund, await api.get("/v1/etfs", params=_market(symbol, country_code)))
+        return parse_rows(Fund, await api.get("/v1/etfs", params=_market(symbol, country_code)))
 
     @server.tool(
         name="etf_get_etf_summary_history",
@@ -283,7 +244,7 @@ def register(server: FastMCP, api: MarketAPI) -> None:
                 **_history(start_date, end_date, limit),
             },
         )
-        return _rows(MarketDay, raw)
+        return parse_rows(MarketDay, raw)
 
     @server.tool(
         name="etf_get_etf_history",
@@ -307,7 +268,7 @@ def register(server: FastMCP, api: MarketAPI) -> None:
             f"/v1/etfs/{segment(ticker)}/history",
             params=_history(start_date, end_date, limit),
         )
-        return _rows(FundDay, raw)
+        return parse_rows(FundDay, raw)
 
     @server.tool(
         name="news_get_news_feed",
@@ -333,7 +294,7 @@ def register(server: FastMCP, api: MarketAPI) -> None:
                 "page": page,
                 "page_size": page_size,
                 "currency_id": _currency_id(currency_id) if currency_id is not None else None,
-                **_times(start_time, end_time),
+                **time_range(start_time, end_time),
             },
         )
         return _news(raw, page, page_size)
@@ -360,7 +321,7 @@ def register(server: FastMCP, api: MarketAPI) -> None:
                 "language": language,
                 "page": page,
                 "page_size": page_size,
-                **_times(start_time, end_time),
+                **time_range(start_time, end_time),
             },
         )
         return _news(raw, page, page_size)

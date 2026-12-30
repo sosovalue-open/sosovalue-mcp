@@ -1,10 +1,10 @@
 # SoSoValue MCP
 
-Research US earnings, ETF flows, crypto prices and financial news from an MCP client. [Get started with SoSoValue](https://sosovalue.com/developer).
+Research US earnings, ETF flows, SoSoValue indices, crypto prices and financial news from an MCP client. [Get started with SoSoValue](https://sosovalue.com/developer).
 
 **Private release candidate.** License and copyright approval are pending. Keep this build internal.
 
-This local Python server exposes [15 read-only tools](docs/tools.md) over standard input and output (stdio). It calls the SoSoValue API with your key. No listener, account management, order submission or code execution is exposed as a tool.
+This local Python server exposes [19 read-only tools](docs/tools.md) over standard input and output (stdio). It calls the SoSoValue API with your key. No listener, account management, order submission or code execution is exposed as a tool.
 
 ## Quick start
 
@@ -17,7 +17,7 @@ python -m pip install .
 python examples/check.py
 ```
 
-The check launches a new stdio process and should print `OK: 15 read-only tools over stdio.` It needs no API key. On Windows, activate the virtual environment with `.venv\Scripts\Activate.ps1` in PowerShell and use its Python executable.
+The check launches a new stdio process and should print `OK: 19 read-only tools over stdio.` It needs no API key. On Windows, activate the virtual environment with `.venv\Scripts\Activate.ps1` in PowerShell and use its Python executable.
 
 ### Connect your MCP client
 
@@ -42,6 +42,7 @@ Before running a live query, check where your client sends tool results. Use loc
 
 - **Earnings.** For AAPL.US, compare the latest reported EPS with its estimate. Identify the release time and exchange sessions used to measure the price change.
 - **ETF flows.** Compare IBIT and aggregate US spot Bitcoin ETF net flows over the last five common reported days. Flag gaps and keep reported zeros.
+- **Indices.** Find ssiMAG7 in the SoSoValue index list. Show its three largest constituents, their combined weight and the last seven daily closes.
 - **Crypto and news.** Resolve BTC, show daily bars for recent complete days and cite the publication times of relevant headlines. Separate events from claims of causation.
 
 ### Check live access
@@ -51,6 +52,7 @@ Once the key is available in your shell, run any of the following checks. Each m
 ```sh
 python examples/check.py --live earnings
 python examples/check.py --live etf
+python examples/check.py --live indices
 python examples/check.py --live crypto
 python examples/check.py --live news
 ```

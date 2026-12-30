@@ -12,6 +12,7 @@ from mcp.client.stdio import stdio_client
 SAMPLES = {
     "earnings": ("market_data_get_earnings", {"ref": "AAPL.US"}),
     "etf": ("etf_get_etf_history", {"etf_ticker": "IBIT"}),
+    "indices": ("get_index_klines", {"index_ticker": "ssimag7", "interval": "1d", "limit": 1}),
     "crypto": ("currency_list_currencies", {"query": "BTC"}),
     "news": ("news_search_news", {"keyword": "Bitcoin", "page_size": 1}),
 }
@@ -48,11 +49,11 @@ async def check(live: str | None) -> None:
         async with ClientSession(reader, writer) as client:
             await client.initialize()
             tools = (await client.list_tools()).tools
-            if len({t.name for t in tools}) != 15 or len(tools) != 15 or any(
+            if len({t.name for t in tools}) != 19 or len(tools) != 19 or any(
                 not t.annotations or t.annotations.readOnlyHint is not True for t in tools
             ):
-                raise RuntimeError("Expected 15 distinct read-only tools.")
-            print("OK: 15 read-only tools over stdio.")
+                raise RuntimeError("Expected 19 distinct read-only tools.")
+            print("OK: 19 read-only tools over stdio.")
             if not live:
                 return
             name, args = SAMPLES[live]

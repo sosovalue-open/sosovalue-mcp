@@ -84,9 +84,32 @@ def test_segment(invalid):
 
 @pytest.mark.parametrize("path", [
     "/v1/other", "https://example.invalid/v1/news", "/v1/news?param=x",
+    "/v1/indices/ssiMAG7/publish", "/v1/indices/ssiMAG7/market-snapshot/extra",
     "/v3/instruments/../quote", "/v3/parties/%2F/profile",
 ])
 async def test_refuse_unknown_routes(path):
     api = MarketAPI(transport=httpx.MockTransport(lambda req: pytest.fail("unexpected request")))
     with pytest.raises(ToolError):
         await api.get(path)
+
+
+@pytest.mark.parametrize("path, params", [
+    (f"/v1/indices/{FAKE}/constituents", {}),
+    ("/v1/news/search", {"keyword": f"example {FAKE}"}),
+])
+async def test_key_is_never_sent_in_urls(path, params):
+    api = MarketAPI(transport=httpx.MockTransport(lambda req: pytest.fail("unexpected request")))
+    with pytest.raises(ToolError, match="credentials") as error:
+        await api.get(path, params)
+    assert FAKE not in str(error.value)
+
+
+@pytest.mark.parametrize("body", [
+    br'{"code":0,"data":{"nested":["value local\u002dtest-only"]}}',
+    br'{"code":0,"data":{"local-test-only":null}}',
+])
+async def test_reject_credential_in_decoded_fields(body):
+    api = MarketAPI(transport=httpx.MockTransport(lambda req: httpx.Response(200, content=body)))
+    with pytest.raises(ToolError, match="credential") as error:
+        await api.get("/v1/indices")
+    assert FAKE not in str(error.value)

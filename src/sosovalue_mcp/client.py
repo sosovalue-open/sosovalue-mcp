@@ -14,6 +14,7 @@ READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": Fa
 _BASE = "https://openapi.sosovalue.com/openapi"
 _ROUTES = re.compile(
     r"/(?:v1/(?:currencies(?:/[^/]+/(?:market-snapshot|klines))?"
+    r"|indices(?:/[^/]+/(?:constituents|market-snapshot|klines))?"
     r"|etfs(?:/summary-history|/[^/]+/history)?|news(?:/hot|/search)?)"
     r"|v3/(?:resolve|(?:instruments|listings)/[^/]+/(?:quote|candles)"
     r"|parties/[^/]+/(?:profile|earnings|financials)))"
@@ -28,6 +29,7 @@ _MONEY_FIELDS = frozenset("""
     pe_ttm pb high_52w low_52w chg_5m chg_1h chg_24h roi_1w roi_1mo roi_1y roi_ytd
     pre_price pre_change_pct after_price after_change_pct pre_open pre_close reg_open reg_close
     after_open after_close funding_rate funding_rate_apr vol_24h plus_depth_usd minus_depth_usd
+    weight roi_7d roi_1m roi_3m ytd
     open high low close turnover eps_actual eps_estimate surprise_pct line_items
 """.split())
 
@@ -46,11 +48,19 @@ class _DecimalToken(str):
     """A JSON decimal before conversion to a binary float."""
 
 
-def _normalize(value: Any, field: str = "") -> Any:
+def _normalize(value: Any, api_key: str, field: str = "") -> Any:
+    # Check decoded JSON so even an escaped key cannot reach MCP output.
+    if isinstance(value, str) and api_key in value:
+        raise ToolError("Unexpected credential in the API response.")
     if isinstance(value, dict):
-        return {k: _normalize(v, field if field == "line_items" else k) for k, v in value.items()}
+        if any(api_key in k for k in value):
+            raise ToolError("Unexpected credential in the API response.")
+        return {
+            k: _normalize(v, api_key, field if field == "line_items" else k)
+            for k, v in value.items()
+        }
     if isinstance(value, list):
-        return [_normalize(v, field) for v in value]
+        return [_normalize(v, api_key, field) for v in value]
     if type(value) is int:
         return str(value) if field in _MONEY_FIELDS or abs(value) >= 2**53 else value
     if isinstance(value, _DecimalToken):
@@ -88,6 +98,9 @@ class MarketAPI:
             raise ToolError("Set SOSOVALUE_API_KEY in the local server environment. "
                             "Visit https://sosovalue.com/developer to get started.")
         query = {k: v for k, v in (params or {}).items() if v is not None}
+        # Never put a mistakenly pasted credential in a URL or HTTP request log.
+        if quote(key, safe="") in path or any(key in str(v) for v in query.values()):
+            raise ToolError("Do not include credentials in tool arguments.")
         try:
             async with httpx.AsyncClient(
                 timeout=httpx.Timeout(30, connect=10),
@@ -118,7 +131,7 @@ class MarketAPI:
             raise ToolError(f"SoSoValue API code {payload['code']}. Check input and data access.")
         if "data" not in payload:
             raise ToolError("The response has no data field.")
-        return _normalize(payload)
+        return _normalize(payload, key)
 
     async def get(self, path: str, params: dict[str, Any] | None = None) -> Any:
         return (await self.get_envelope(path, params))["data"]
